@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LegalEase AI</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+
+    /* ── FIX 1: Destructure hooks from global React (required for UMD/HTML builds) ── */
+    const { useState, useRef, useEffect } = React;
+
+    /* ── DATA ─────────────────────────────────────────────────────────────────────── */
+    const USERS = { "demo@legalease.ai": "password123", "admin@test.com": "admin123" };
+
+    const DOC_PREVIEWS = {
+      1: [
+        { title: "Section 1.0 — Definitions", text: '"Confidential Information" means any data or information disclosed by either party that is designated as confidential or that reasonably should be understood to be confidential given the nature of the information and the circumstances of disclosure.', page: "p. 1" },
+        { title: "Section 2.1 — Term and Duration", text: "This Agreement commences on the Effective Date and shall remain in full force for a period of two (2) years, unless earlier terminated. It shall auto-renew for successive one-year terms unless either party provides sixty (60) days prior written notice of non-renewal.", page: "p. 2" },
+        { title: "Section 4.2 — Termination Clause", text: "Either party may terminate this Agreement upon thirty (30) days written notice. Immediate termination is permitted upon material breach remaining uncured for fifteen (15) business days after written notice.", page: "p. 4" },
+        { title: "Section 5.0 — Confidentiality", text: "The Receiving Party agrees to hold all Confidential Information in strict confidence and shall not disclose to any third party without prior written consent. This obligation survives termination for three (3) years.", page: "p. 5" },
+      ],
+      2: [
+        { title: "Section 1.0 — Scope of Services", text: "Service Provider agrees to deliver the professional services outlined in Schedule A. All services shall be performed in a professional and workmanlike manner consistent with industry standards.", page: "p. 1" },
+        { title: "Section 3.1 — Payment Terms", text: "Client shall pay all invoices within thirty (30) days of receipt. Late payments accrue interest at 1.5% per month. Service Provider may suspend services after sixty (60) days of non-payment.", page: "p. 3" },
+        { title: "Section 6.3 — Limitation of Liability", text: "Neither party shall be liable for indirect, incidental, or consequential damages. Total liability shall not exceed fees paid in the twelve (12) months preceding the claim.", page: "p. 6" },
+        { title: "Section 7.2 — Intellectual Property", text: "All work product and deliverables become the sole property of Client upon full payment. Service Provider retains a non-exclusive portfolio licence.", page: "p. 7" },
+      ],
+    };
+
+    const INITIAL_DOCS = [
+      { id: 1, name: "TechCorp NDA 2024.pdf", type: "NDA", size: "1.2 MB", date: "Jun 28, 2026", pages: 8 },
+      { id: 2, name: "ServicePro Agreement.docx", type: "Service", size: "2.4 MB", date: "Jul 1, 2026", pages: 14 },
+    ];
+
+    const INITIAL_ACTIVITY = [
+      { icon: "📤", text: "ServicePro Agreement.docx uploaded", time: "2 min ago" },
+      { icon: "💬", text: "3 questions asked on TechCorp NDA", time: "1 hr ago" },
+      { icon: "📤", text: "TechCorp NDA 2024.pdf uploaded", time: "Yesterday" },
+      { icon: "✅", text: "Account verified", time: "Jun 28" },
+    ];
+
+    const RESPONSES = {
+      termination: { text: "Either party may terminate this Agreement upon thirty (30) days prior written notice. In cases of material breach — including non-payment, wilful misconduct, or violation of confidentiality — immediate termination is permitted if the breach remains uncured for fifteen (15) business days after written notice. Upon termination, all licences granted shall immediately cease and each party shall promptly return or destroy the other party's Confidential Information.", clause: "Section 4.2 — Termination Clause", page: "p. 4", conf: 97 },
+      confidential: { text: "Both parties agree to hold all Confidential Information in strict confidence using no less than the same degree of care used to protect their own confidential information. The Receiving Party shall not disclose Confidential Information to any third party without prior written consent. Permitted disclosures are limited to employees with a need to know. This obligation survives termination for three (3) years.", clause: "Section 5.0 — Confidentiality Obligations", page: "p. 5", conf: 95 },
+      payment: { text: "Client shall pay all undisputed invoices within thirty (30) days of receipt. Late payments accrue interest at 1.5% per calendar month from the due date until actual payment. Service Provider reserves the right to suspend services upon sixty (60) days of non-payment. All amounts are in USD and exclusive of applicable taxes.", clause: "Section 3.1 — Payment Terms", page: "p. 3", conf: 98 },
+      liability: { text: "Neither party shall be liable for any indirect, incidental, special, punitive, or consequential damages, even if advised of the possibility of such damages. Total aggregate liability shall not exceed fees paid in the twelve (12) calendar months preceding the claim. This limitation does not apply to gross negligence, wilful misconduct, or breach of confidentiality.", clause: "Section 6.3 — Limitation of Liability", page: "p. 6", conf: 96 },
+      duration: { text: "This Agreement commences on the Effective Date and shall remain in force for two (2) years unless earlier terminated. It auto-renews for successive one-year terms unless either party delivers written notice of non-renewal no fewer than sixty (60) days prior to the end of the then-current term.", clause: "Section 2.1 — Term and Duration", page: "p. 2", conf: 99 },
+      intellectual: { text: "All work product, deliverables, inventions, and intellectual property created during the performance of services shall be works made for hire and become the sole and exclusive property of Client upon full payment. Service Provider hereby assigns all right, title, and interest therein to Client and retains a non-exclusive, royalty-free portfolio licence.", clause: "Section 7.2 — Intellectual Property Rights", page: "p. 7", conf: 94 },
+      dispute: { text: "Any dispute, controversy, or claim arising out of or relating to this Agreement shall be resolved through binding arbitration administered by the American Arbitration Association under its Commercial Arbitration Rules. The arbitration shall be conducted by a single arbitrator in the State of Delaware. The governing law shall be the laws of the State of Delaware.", clause: "Section 8.1 — Dispute Resolution", page: "p. 8", conf: 92 },
+      default: { text: "Based on a comprehensive review of the uploaded agreement, this matter is addressed under the General Provisions section. Both parties are bound by all applicable federal, state, and local laws. We recommend consulting a qualified legal counsel for jurisdiction-specific guidance on this matter.", clause: "Section 9.0 — General Provisions", page: "p. 9", conf: 78 },
+    };
+
+    function getResponse(q) {
+      const l = q.toLowerCase();
+      if (l.includes("terminat")) return RESPONSES.termination;
+      if (l.includes("confidential") || l.includes("secret") || l.includes("nda")) return RESPONSES.confidential;
+      if (l.includes("payment") || l.includes("invoice") || l.includes("pay")) return RESPONSES.payment;
+      if (l.includes("liabilit") || l.includes("damage")) return RESPONSES.liability;
+      if (l.includes("duration") || l.includes("term") || l.includes("period") || l.includes("year")) return RESPONSES.duration;
+      if (l.includes("intellectu") || l.includes("ip ") || l.includes("property") || l.includes("copyright")) return RESPONSES.intellectual;
+      if (l.includes("disput") || l.includes("arbitr") || l.includes("court") || l.includes("govern")) return RESPONSES.dispute;
+      return RESPONSES.default;
+    }
+
+    function fmt(d) { return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+
+    /* ── FIX 2: Removed "export default" — not allowed in HTML script tags ── */
+    function App() {
+      const [view, setView] = useState("auth");
+      const [authTab, setAuthTab] = useState("login");
+      const [authErr, setAuthErr] = useState("");
+      const [user, setUser] = useState(null);
+      const [nav, setNav] = useState("dashboard");
+      const [docs, setDocs] = useState(INITIAL_DOCS);
+      const [activity, setActivity] = useState(INITIAL_ACTIVITY);
+      const [selectedDoc, setSelectedDoc] = useState(null);
+      const [previewDoc, setPreviewDoc] = useState(null);
+      const [messages, setMessages] = useState([]);
+      const [chatInput, setChatInput] = useState("");
+      const [isTyping, setIsTyping] = useState(false);
+      const [uploadFile, setUploadFile] = useState(null);
+      const [uploadProg, setUploadProg] = useState(0);
+      const [isUploading, setIsUploading] = useState(false);
+      const [libSearch, setLibSearch] = useState("");
+      const [dragOver, setDragOver] = useState(false);
+      const fileRef = useRef();
+      const msgsRef = useRef();
+      const chatRef = useRef();
+
+      useEffect(() => {
+        if (msgsRef.current) msgsRef.current.scrollTop = msgsRef.current.scrollHeight;
+      }, [messages, isTyping]);
+
+      function doLogin(email, pass) {
+        if (USERS[email] && USERS[email] === pass) {
+          setUser(email.split("@")[0]); setView("app"); setAuthErr("");
+        } else setAuthErr("Invalid email or password. Try demo@legalease.ai / password123");
+      }
+
+      function doRegister(name, email, pass) {
+        if (!name || !email || !pass) { setAuthErr("All fields are required."); return; }
+        if (pass.length < 6) { setAuthErr("Password must be at least 6 characters."); return; }
+        USERS[email] = pass; setUser(name.split(" ")[0]); setView("app"); setAuthErr("");
+      }
+
+      function signOut() {
+        setView("auth"); setUser(null); setMessages([]); setSelectedDoc(null); setPreviewDoc(null); setNav("dashboard");
+      }
+
+      function processFile(file) {
+        setUploadFile({ name: file.name }); setUploadProg(0); setIsUploading(true);
+        let p = 0;
+        const iv = setInterval(() => {
+          p += Math.floor(Math.random() * 18) + 8;
+          if (p >= 100) {
+            clearInterval(iv);
+            const nd = { id: docs.length + 1, name: file.name, type: file.name.toLowerCase().includes("nda") ? "NDA" : "Custom", size: (file.size / 1048576).toFixed(1) + " MB", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }), pages: Math.floor(Math.random() * 10) + 4 };
+            DOC_PREVIEWS[nd.id] = [
+              { title: "Section 1.0 — Definitions", text: "This document defines key terms and establishes the foundational scope of the agreement between the parties named herein.", page: "p. 1" },
+              { title: "Section 2.0 — Obligations", text: "Both parties agree to fulfil their respective obligations as outlined in the schedules and annexures attached hereto and incorporated by reference.", page: "p. 2" }
+            ];
+            setDocs(prev => [...prev, nd]);
+            setActivity(prev => [{ icon: "📤", text: file.name + " uploaded", time: "Just now" }, ...prev]);
+            setUploadProg(100); setIsUploading(false);
+          } else setUploadProg(p);
+        }, 200);
+      }
+
+      function sendChat() {
+        const q = chatRef.current?.value?.trim() || chatInput.trim();
+        if (!q || isTyping) return;
+        const um = { role: "user", text: q, time: fmt(new Date()) };
+        setMessages(prev => [...prev, um]); setChatInput(""); if (chatRef.current) chatRef.current.value = "";
+        setIsTyping(true);
+        setTimeout(() => {
+          const r = getResponse(q);
+          setMessages(prev => [...prev, { role: "ai", ...r, time: fmt(new Date()) }]);
+          setIsTyping(false);
+          setActivity(prev => [{ icon: "💬", text: `Question asked on ${selectedDoc?.name}`, time: "Just now" }, ...prev]);
+        }, 1800);
+      }
+
+      const questionsAsked = messages.filter(m => m.role === "user").length;
+
+      /* ── AUTH SCREEN ─────────────────────────────────────────────────────────── */
+      const AuthSection = () => {
+        const [em, setEm] = useState("demo@legalease.ai");
+        const [pw, setPw] = useState("password123");
+        const [rn, setRn] = useState(""); const [re, setRe] = useState(""); const [rp, setRp] = useState("");
+        return (
+          <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-lg p-8 w-full max-w-sm">
+              <div className="text-center mb-6">
+                <div className="text-4xl mb-2">⚖️</div>
+                <h1 className="text-xl font-semibold text-gray-800">LegalEase AI</h1>
+                <p className="text-sm text-gray-500 mt-1">Legal document analysis for SMBs</p>
+              </div>
+              <div className="flex rounded-lg overflow-hidden border border-gray-200 mb-5">
+                {["login", "register"].map(t => (
+                  <button key={t} onClick={() => { setAuthTab(t); setAuthErr(""); }} className={`flex-1 py-2 text-sm font-medium transition-colors ${authTab === t ? "bg-blue-900 text-white" : "bg-gray-50 text-gray-600 hover:bg-gray-100"}`}>
+                    {t === "login" ? "Sign in" : "Register"}
+                  </button>
+                ))}
+              </div>
+              {authTab === "login" ? (
+                <>
+                  <div className="mb-3"><label className="text-xs text-gray-500 mb-1 block">Email</label><input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" value={em} onChange={e => setEm(e.target.value)} type="email" /></div>
+                  <div className="mb-4"><label className="text-xs text-gray-500 mb-1 block">Password</label><input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" value={pw} onChange={e => setPw(e.target.value)} type="password" /></div>
+                  <button onClick={() => doLogin(em, pw)} className="w-full bg-blue-900 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition-colors">Sign in</button>
+                  <p className="text-xs text-gray-400 text-center mt-3">Demo: demo@legalease.ai / password123</p>
+                </>
+              ) : (
+                <>
+                  <div className="mb-3"><label className="text-xs text-gray-500 mb-1 block">Full name</label><input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" value={rn} onChange={e => setRn(e.target.value)} placeholder="Jane Smith" /></div>
+                  <div className="mb-3"><label className="text-xs text-gray-500 mb-1 block">Email</label><input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" value={re} onChange={e => setRe(e.target.value)} type="email" placeholder="jane@company.com" /></div>
+                  <div className="mb-4"><label className="text-xs text-gray-500 mb-1 block">Password</label><input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" value={rp} onChange={e => setRp(e.target.value)} type="password" placeholder="Min. 6 characters" /></div>
+                  <button onClick={() => doRegister(rn, re, rp)} className="w-full bg-blue-900 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition-colors">Create account</button>
+                </>
+              )}
+              {authErr && <p className="text-red-600 text-xs text-center mt-3">{authErr}</p>}
+            </div>
+          </div>
+        );
+      };
+
+      /* ── SIDEBAR ──────────────────────────────────────────────────────────────── */
+      const Sidebar = () => (
+        <div className="w-52 bg-blue-900 flex flex-col flex-shrink-0 h-full">
+          <div className="p-4 border-b border-blue-800">
+            <div className="text-white font-medium text-sm">⚖️ LegalEase AI</div>
+            <div className="text-blue-300 text-xs mt-0.5">Legal document analysis</div>
+          </div>
+          <div className="flex-1 py-2">
+            {[
+              { id: "dashboard", icon: "📊", label: "Dashboard" },
+              { id: "upload", icon: "📤", label: "Upload" },
+              { id: "library", icon: "📚", label: "Library" },
+              { id: "chat", icon: "💬", label: "AI Chat" },
+            ].map(n => (
+              <button key={n.id} onClick={() => setNav(n.id)} className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left ${nav === n.id ? "bg-white/15 text-white" : "text-blue-300 hover:bg-white/10 hover:text-white"}`}>
+                <span>{n.icon}</span>{n.label}
+                {n.id === "chat" && selectedDoc && <span className="ml-auto bg-white/20 text-white text-xs px-2 py-0.5 rounded-full">Active</span>}
+              </button>
+            ))}
+          </div>
+          <div className="p-3 border-t border-blue-800 flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">{(user || "U")[0].toUpperCase()}</div>
+            <div>
+              <div className="text-white text-xs">{user}</div>
+              <button onClick={signOut} className="text-blue-400 text-xs hover:text-blue-200">Sign out</button>
+            </div>
+          </div>
+        </div>
+      );
+
+      /* ── DASHBOARD ────────────────────────────────────────────────────────────── */
+      const DashboardPage = () => (
+        <div className="p-5">
+          <div className="grid grid-cols-3 gap-3 mb-5">
+            {[["Documents", docs.length, "text-blue-900"], ["Questions Asked", questionsAsked, "text-blue-900"], ["Time Saved", `~${questionsAsked * 12 + 30} min`, "text-green-700"]].map(([l, v, c]) => (
+              <div key={l} className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
+                <div className="text-xs text-gray-500 mb-1">{l}</div>
+                <div className={`text-2xl font-semibold ${c}`}>{v}</div>
+              </div>
+            ))}
+          </div>
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Recent Activity</div>
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            {activity.slice(0, 5).map((a, i) => (
+              <div key={i} className={`flex items-center gap-3 px-4 py-3 text-sm ${i < 4 ? "border-b border-gray-50" : ""}`}>
+                <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-sm flex-shrink-0">{a.icon}</div>
+                <div className="flex-1 text-gray-700">{a.text}</div>
+                <div className="text-xs text-gray-400 whitespace-nowrap">{a.time}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+
+      /* ── UPLOAD ───────────────────────────────────────────────────────────────── */
+      const UploadPage = () => (
+        <div className="p-5">
+          <div
+            onClick={() => fileRef.current?.click()}
+            onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={e => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]); }}
+            className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors mb-5 ${dragOver ? "border-blue-400 bg-blue-50" : "border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50/30"}`}>
+            <div className="text-4xl mb-3">☁️</div>
+            <p className="text-sm text-gray-600"><span className="text-blue-600 font-medium">Click to upload</span> or drag and drop</p>
+            <p className="text-xs text-gray-400 mt-1">PDF, DOCX up to 20 MB</p>
+            {uploadFile && (
+              <div className="mt-4 bg-gray-50 rounded-lg p-3 text-left">
+                <p className="text-xs font-medium text-gray-700 mb-2">📄 {uploadFile.name}</p>
+                <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500 rounded-full transition-all duration-300" style={{ width: uploadProg + "%" }} />
+                </div>
+                <p className="text-xs text-gray-500 mt-1.5">{isUploading ? `Processing... ${uploadProg}%` : "✅ Complete — added to library"}</p>
+              </div>
+            )}
+          </div>
+          <input ref={fileRef} type="file" accept=".pdf,.docx" className="hidden" onChange={e => { if (e.target.files[0]) processFile(e.target.files[0]); }} />
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Uploaded Documents ({docs.length})</div>
+          <div className="space-y-2">
+            {docs.map(d => (
+              <div key={d.id} className="bg-white rounded-xl border border-gray-100 p-3 flex items-center gap-3 shadow-sm">
+                <div className="w-9 h-9 rounded-lg bg-blue-900 flex items-center justify-center text-white text-sm flex-shrink-0">📄</div>
+                <div className="flex-1 min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{d.name}</div><div className="text-xs text-gray-400 mt-0.5">{d.pages} pages · {d.size} · {d.date}</div></div>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${d.type === "NDA" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>{d.type}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+
+      /* ── LIBRARY ──────────────────────────────────────────────────────────────── */
+      const LibraryPage = () => {
+        const filtered = docs.filter(d => d.name.toLowerCase().includes(libSearch.toLowerCase()));
+        const clauses = previewDoc ? (DOC_PREVIEWS[previewDoc.id] || []) : [];
+        return (
+          <div className="flex gap-4 h-full p-4">
+            <div className="flex-1 flex flex-col gap-3 min-w-0">
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
+                <input value={libSearch} onChange={e => setLibSearch(e.target.value)} placeholder="Search documents..." className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:border-blue-400" />
+              </div>
+              {filtered.length === 0 ? (
+                <div className="text-center py-8 text-gray-400 text-sm bg-white rounded-xl border border-gray-100">No documents match "{libSearch}"</div>
+              ) : filtered.map(d => (
+                <div key={d.id} onClick={() => setPreviewDoc(d)} className={`bg-white rounded-xl border p-3 flex items-center gap-3 cursor-pointer transition-colors shadow-sm ${previewDoc?.id === d.id ? "border-blue-400 bg-blue-50" : "border-gray-100 hover:border-blue-300"}`}>
+                  <div className="w-9 h-9 rounded-lg bg-blue-900 flex items-center justify-center text-white flex-shrink-0">📄</div>
+                  <div className="flex-1 min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{d.name}</div><div className="text-xs text-gray-400 mt-0.5">{d.pages} pages · {d.size} · {d.date}</div></div>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${d.type === "NDA" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>{d.type}</span>
+                  <button onClick={e => { e.stopPropagation(); setSelectedDoc(d); setNav("chat"); if (!selectedDoc || selectedDoc.id !== d.id) setMessages([]); }} className="bg-blue-900 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-blue-800 flex-shrink-0">Chat</button>
+                </div>
+              ))}
+            </div>
+            <div className="w-56 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
+              {!previewDoc ? (
+                <div className="flex flex-col items-center justify-center h-full text-center p-4 text-gray-400 text-xs">
+                  <div className="text-3xl mb-2">🔎</div>Select a document to preview its clauses
+                </div>
+              ) : (
+                <>
+                  <div className="p-3 border-b border-gray-100">
+                    <div className="text-xs font-semibold text-blue-700 truncate">{previewDoc.name}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">{previewDoc.pages} pages · Extracted text</div>
+                  </div>
+                  <div className="p-3 space-y-3">
+                    {clauses.map((c, i) => (
+                      <div key={i} className={`pb-3 ${i < clauses.length - 1 ? "border-b border-gray-50" : ""}`}>
+                        <div className="text-xs font-semibold text-blue-600 mb-1">{c.title}</div>
+                        <div className="text-xs text-gray-500 leading-relaxed">{c.text}</div>
+                        <div className="text-xs text-gray-300 mt-1">🔖 {c.page}</div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      };
+
+      /* ── CHAT ─────────────────────────────────────────────────────────────────── */
+      const ChatPage = () => {
+        const QUICK = ["What are the termination conditions?", "Explain the payment terms", "Confidentiality obligations?", "What is the liability limit?", "Dispute resolution process?", "Intellectual property rights?"];
+        if (!selectedDoc) return (
+          <div className="flex flex-col items-center justify-center h-full text-center p-8 text-gray-400">
+            <div className="text-4xl mb-3">📂</div>
+            <p className="text-sm">No document selected.</p>
+            <p className="text-xs mt-1">Go to <strong className="text-gray-600">Library</strong> and click <strong className="text-gray-600">Chat</strong>.</p>
+          </div>
+        );
+        return (
+          <div className="flex flex-col h-full">
+            <div className="px-4 py-3 border-b border-gray-100 bg-white flex items-center gap-2 flex-shrink-0">
+              <span className="text-blue-600">📄</span>
+              <span className="text-sm font-medium text-gray-700 flex-1 truncate">{selectedDoc.name}</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${selectedDoc.type === "NDA" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>{selectedDoc.type}</span>
+            </div>
+            <div ref={msgsRef} className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50">
+              {messages.length === 0 && (
+                <div className="text-center py-6">
+                  <div className="text-3xl mb-2">🤖</div>
+                  <p className="text-sm text-gray-500 mb-3">Ask any question about <strong>{selectedDoc.name}</strong></p>
+                  <div className="flex flex-wrap gap-2 justify-center">
+                    {QUICK.map(q => (
+                      <button key={q} onClick={() => { setChatInput(q); setTimeout(sendChat, 50); }} className="text-xs bg-white border border-gray-200 rounded-full px-3 py-1.5 text-gray-600 hover:border-blue-400 hover:text-blue-600 transition-colors">{q}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {messages.map((m, i) => (
+                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <div className={`max-w-xs lg:max-w-sm rounded-2xl px-4 py-3 text-sm ${m.role === "user" ? "bg-blue-900 text-white rounded-br-sm" : "bg-white border border-gray-100 shadow-sm rounded-bl-sm"}`}>
+                    <p className={m.role === "user" ? "text-white" : "text-gray-700"}>{m.text}</p>
+                    {m.role === "ai" && (
+                      <>
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          <span className="bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded font-medium">🔖 {m.clause}</span>
+                          <span className="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded">📄 {m.page}</span>
+                        </div>
+                        <div className="mt-2">
+                          <div className="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>Confidence score</span>
+                            <span className={`font-semibold ${m.conf >= 90 ? "text-green-600" : "text-amber-600"}`}>{m.conf}%</span>
+                          </div>
+                          <div className="h-1 bg-gray-100 rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${m.conf >= 90 ? "bg-green-500" : "bg-amber-400"}`} style={{ width: m.conf + "%" }} />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <div className={`text-xs mt-1.5 ${m.role === "user" ? "text-blue-300 text-right" : "text-gray-300"}`}>{m.time}</div>
+                  </div>
+                </div>
+              ))}
+              {isTyping && (
+                <div className="flex justify-start">
+                  <div className="bg-white border border-gray-100 shadow-sm rounded-2xl rounded-bl-sm px-4 py-3 flex gap-1 items-center">
+                    {[0, 150, 300].map(d => <span key={d} className="w-2 h-2 rounded-full bg-gray-300 animate-bounce" style={{ animationDelay: d + "ms" }} />)}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="p-3 border-t border-gray-100 bg-white flex gap-2 flex-shrink-0">
+              <input ref={chatRef} defaultValue={chatInput} onKeyDown={e => e.key === "Enter" && sendChat()} placeholder="Ask a question about this document..." className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400 bg-gray-50" />
+              <button onClick={sendChat} className="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-800 transition-colors">Send ➤</button>
+            </div>
+          </div>
+        );
+      };
+
+      /* ── FIX 3: App return statement was MISSING — now added ─────────────────── */
+      const TITLES = { dashboard: "Dashboard", upload: "Upload Document", library: "Document Library", chat: "AI Chat" };
+
+      if (view === "auth") return <AuthSection />;
+
+      return (
+        <div className="flex h-screen bg-gray-50 font-sans">
+          <Sidebar />
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="px-5 py-3 border-b border-gray-100 bg-white flex items-center justify-between flex-shrink-0">
+              <h1 className="text-sm font-semibold text-gray-800">{TITLES[nav]}</h1>
+              <span className="bg-blue-50 text-blue-700 text-xs px-3 py-1 rounded-full">🤖 RAG-powered</span>
+            </div>
+            <div className="flex-1 overflow-hidden overflow-y-auto">
+              {nav === "dashboard" && <DashboardPage />}
+              {nav === "upload" && <UploadPage />}
+              {nav === "library" && <LibraryPage />}
+              {nav === "chat" && <ChatPage />}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── Render App into the page ─────────────────────────────────────────────── */
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+
+  </script>
+</body>
+</html>
